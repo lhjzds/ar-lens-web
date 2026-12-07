@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>摄像头诊断</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#111;color:#f2f2f2;font-family:-apple-system,"PingFang SC",sans-serif;
+    font-size:15px;line-height:1.7;padding:24px}
+  h1{font-size:18px;font-weight:500;margin:0 0 16px}
+  .box{background:#1c1c1e;border:1px solid #333;border-radius:14px;padding:18px;margin-bottom:14px}
+  .ok{color:#4ade80}.bad{color:#f87171}.warn{color:#fbbf24}
+  .k{color:#98989e;font-size:13px}
+  video{width:100%;border-radius:10px;background:#000;margin-top:12px}
+  pre{white-space:pre-wrap;word-break:break-all;font-size:12px;color:#98989e;margin:6px 0 0}
+  button{width:100%;padding:15px;border-radius:12px;border:0;background:#2c2c2e;color:#fff;
+    font-size:16px;margin-top:8px}
+</style>
+</head>
+<body>
+<h1>摄像头诊断</h1>
+<div class="box">
+  <div class="k">协议</div>
+  <div id="proto">-</div>
+  <div class="k" style="margin-top:12px">安全上下文 (isSecureContext)</div>
+  <div id="secure">-</div>
+  <div class="k" style="margin-top:12px">mediaDevices 支持</div>
+  <div id="api">-</div>
+  <div class="k" style="margin-top:12px">摄像头设备</div>
+  <div id="devices">-</div>
+</div>
+<div class="box">
+  <div class="k">getUserMedia 结果</div>
+  <div id="result">未测试</div>
+  <video id="v" playsinline muted autoplay style="display:none"></video>
+</div>
+<button id="go">请求摄像头</button>
+<pre id="ua"></pre>
+<script>
+  var $ = function(id){ return document.getElementById(id); };
+  $('proto').textContent = location.protocol;
+  $('proto').className = location.protocol === 'https:' ? 'ok' : 'bad';
+  $('secure').textContent = window.isSecureContext ? '是（安全）' : '否（不安全！摄像头会被禁）';
+  $('secure').className = window.isSecureContext ? 'ok' : 'bad';
+  var apiOk = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  $('api').textContent = apiOk ? '支持' : '不支持（老浏览器）';
+  $('api').className = apiOk ? 'ok' : 'bad';
+  $('ua').textContent = navigator.userAgent;
+
+  if (apiOk && navigator.mediaDevices.enumerateDevices) {
+    navigator.mediaDevices.enumerateDevices().then(function(ds){
+      var cams = ds.filter(function(d){ return d.kind === 'videoinput'; });
+      $('devices').textContent = cams.length ? (cams.length + ' 个摄像头') : '未检测到（或未授权）';
+      $('devices').className = cams.length ? 'ok' : 'warn';
+    }).catch(function(){});
+  }
+
+  $('go').onclick = function(){
+    $('result').textContent = '请求中…';
+    $('result').className = '';
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+      .then(function(stream){
+        $('result').innerHTML = '<span class="ok">成功！摄像头已打开，下面应有画面</span>';
+        var v = $('v');
+        v.style.display = 'block';
+        v.srcObject = stream;
+        v.play().catch(function(){});
+      })
+      .catch(function(err){
+        var n = (err && err.name) || '未知';
+        var msg = {
+          NotAllowedError: '权限被拒绝 —— 浏览器的站点设置里把摄像头改成「允许」，或系统设置里允许该浏览器使用相机',
+          NotFoundError: '没找到摄像头',
+          NotReadableError: '摄像头被其他 App 占用（比如相机、视频通话），关掉后重试',
+          OverconstrainedError: '摄像头不支持要求的参数',
+          SecurityError: '安全限制 —— 必须用 https 打开'
+        }[n] || ((err && err.message) || n);
+        $('result').innerHTML = '<span class="bad">失败：' + n + '</span><br>' + msg;
+      });
+  };
+</script>
+</body>
+</html>
