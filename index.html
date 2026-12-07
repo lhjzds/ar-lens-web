@@ -59,6 +59,13 @@
   .calib .row{display:flex;gap:8px;margin-top:6px}
   .calib .row button{flex:1;padding:8px 0;border-radius:8px;border:1px solid var(--line);
     background:rgba(255,255,255,.06);color:var(--text);font-size:12px}
+
+  /* 摄像头错误提示 */
+  .cam-error{position:fixed;inset:0;z-index:50;display:none;align-items:center;
+    justify-content:center;background:rgba(0,0,0,.88);padding:32px;text-align:center}
+  .cam-error.on{display:flex}
+  .cam-error-box{display:flex;flex-direction:column;align-items:center;gap:18px;max-width:320px}
+  .cam-error-box p{margin:0;font-size:15px;line-height:1.7;color:#f2f2f2}
 </style>
 </head>
 <body>
@@ -104,6 +111,15 @@
 <!-- AR 画布（场景在点击开始后动态创建，避免 A-Frame 抢先渲染盖住引导页） -->
 <div id="arWrap"></div>
 <div class="hint" id="hint">把镜头对准照片</div>
+<div class="cam-error" id="camError">
+  <div class="cam-error-box">
+    <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="#f2f2f2" stroke-width="1.6">
+      <path d="M12 8v5M12 17h.01"/><circle cx="12" cy="12" r="9"/>
+    </svg>
+    <p id="camErrorMsg">摄像头启动失败</p>
+    <button class="btn" onclick="location.reload()">重新加载</button>
+  </div>
+</div>
 <div class="hud" id="hud" style="display:none">
   <div class="pill" id="replayBtn">重播</div>
   <div class="pill" id="calibBtn">校准</div>
@@ -119,8 +135,8 @@
   <div class="row"><button id="resetBtn">重置</button><button id="copyParamBtn">复制参数</button></div>
 </div>
 
-<script src="webar/aframe.min.js?v=mxcnsy0v"></script>
-<script src="webar/mindar-image-aframe.prod.js?v=mxcnsy0v"></script>
+<script src="webar/aframe.min.js?v=mxco7yap"></script>
+<script src="webar/mindar-image-aframe.prod.js?v=mxco7yap"></script>
 <script>
 (function(){
   'use strict';
@@ -247,11 +263,52 @@
       if (ms) setTimeout(function(){ hint.classList.remove('on'); }, ms);
     }
 
+    // 摄像头自检：主动申请一次，失败就明确告诉用户原因（黑屏时至少能看懂）
+    function checkCamera(){
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showCameraError('这个浏览器不支持摄像头调用，请换 Safari 或 Chrome 打开');
+        return;
+      }
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+        .then(function(stream){
+          console.log('[web] 摄像头自检通过');
+          stream.getTracks().forEach(function(t){ t.stop(); }); // 立即释放，交给 MindAR
+        })
+        .catch(function(err){
+          var name = (err && err.name) || '';
+          console.warn('[web] 摄像头自检失败', name, err && err.message);
+          if (name === 'NotAllowedError' || name === 'SecurityError') {
+            showCameraError('摄像头权限被拒绝。请在浏览器地址栏左侧或系统设置里允许摄像头，再刷新页面');
+          } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+            showCameraError('没有找到可用的摄像头');
+          } else if (name === 'NotReadableError') {
+            showCameraError('摄像头被其他应用占用，请关闭其他正在用摄像头的应用后重试');
+          } else {
+            showCameraError('摄像头启动失败：' + (err && err.message || name));
+          }
+        });
+    }
+
+    function showCameraError(msg){
+      var el = $('camError');
+      $('camErrorMsg').textContent = msg;
+      el.classList.add('on');
+    }
+
+    var readyTimer = setTimeout(function(){
+      console.warn('[web] arReady 超时');
+      showCameraError('摄像头画面没有启动。请确认已允许摄像头权限；若无反应，请刷新页面重试');
+    }, 15000);
+
     scene.addEventListener('arReady', function(){
       console.log('[web] arReady');
+      clearTimeout(readyTimer);
+      $('camError').classList.remove('on');
       showHint('把镜头对准照片', 4000);
       var p = video.play(); if (p && p.catch) p.catch(function(){});
     });
+
+    checkCamera();
 
     scene.addEventListener('targetFound', function(){
       console.log('[web] targetFound');
