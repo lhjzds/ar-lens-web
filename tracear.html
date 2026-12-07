@@ -127,7 +127,7 @@
 </div>
 
 <script type="module">
-import { Tracear, TracearThree, THREE } from './tracear/tracear-sdk.js?v=4';
+import { Tracear, TracearThree, THREE } from './tracear/tracear-sdk.js?v=5';
 
 const COS = 'https://ar-lens-lhj-1500996715.cos.ap-shanghai.myqcloud.com';
 const BASE = COS + '/ar';
@@ -136,6 +136,13 @@ const $ = id => document.getElementById(id);
 function show(id){ ['wxGuide','loading','errorScreen','startScreen'].forEach(s => $(s).classList.toggle('hidden', s !== id)); }
 function fail(msg){ $('errMsg').textContent = msg || '请检查网络后重试'; show('errorScreen'); }
 function showCamError(msg){ $('camErrorMsg').textContent = msg; $('camError').classList.add('on'); }
+
+const QS = new URLSearchParams(location.search);
+// 可调参数（手机端直接改 URL 就能试）：
+//   smooth=0.2~1  渲染平滑度，越大越跟手、越小越稳（默认 0.82）
+//   ps=480~960    处理帧长边，越大越准越慢（默认 720）
+const PARAM_SMOOTH = Math.min(1, Math.max(0.2, parseFloat(QS.get('smooth') || '0.82')));
+const PARAM_PS = Math.min(960, Math.max(480, parseInt(QS.get('ps') || '720', 10)));
 
 let pid = '';
 const m = location.search.match(/[?&]p=([^&]+)/);
@@ -208,8 +215,8 @@ if (/MicroMessenger/i.test(navigator.userAgent)) {
         container: wrap,
         targets: [BASE + '/' + pid + '/target.tracear'],
         targetWidthsMeters: [1],
-        // 处理帧长边放大到 900：特征更准，位置抖动更小
-        maxProcessSize: 900,
+        // 处理帧长边 720：精度够用且 CV 耗时低，管线延迟小（900 会明显拖慢跟手）
+        maxProcessSize: PARAM_PS,
         // 独占模式：只追一个目标，最稳最省
         maxTracked: 1,
         // 丢失容忍帧数调大，避免手一快就丢
@@ -280,8 +287,8 @@ if (/MicroMessenger/i.test(navigator.userAgent)) {
     // 渲染级稳定化状态（必须在 targetFound 回调注册前声明）
     const prevAnchorPos = new THREE.Vector3();
     let hasPrevPos = false;
-    const POS_SMOOTH = 0.62;
-    const MAX_STEP = 0.45;
+    const POS_SMOOTH = PARAM_SMOOTH;
+    const MAX_STEP = Math.max(0.15, 0.6 * (1 - PARAM_SMOOTH) + 0.2);
 
 
     tracker.on('targetFound', () => {
