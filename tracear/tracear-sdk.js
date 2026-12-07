@@ -261,8 +261,8 @@ var Tracear = class _Tracear {
     ];
     const relPosErr = Math.hypot(dp2[0], dp2[1], dp2[2]) / Math.max(Math.abs(pose.position[2]), 0.2);
     const rotErr = quatAngle(pose.quaternion, pose.rawQuaternion);
-    const alpha = Math.max(alphaSpeed, smoothstep(relPosErr, 4e-3, 0.02));
-    const alphaRot = Math.max(alphaSpeed * 0.5, smoothstep(rotErr, 0.025, 0.09));
+    const alpha = Math.max(Math.min(alphaSpeed, 0.55), smoothstep(relPosErr, 4e-3, 0.02));
+    const alphaRot = Math.max(Math.min(alphaSpeed, 0.8) * 0.5, smoothstep(rotErr, 0.025, 0.09));
     const basePos = [
       pose.position[0] + (pose.rawPosition[0] - pose.position[0]) * alpha,
       pose.position[1] + (pose.rawPosition[1] - pose.position[1]) * alpha,
