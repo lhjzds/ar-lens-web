@@ -128,7 +128,7 @@
 </div>
 
 <script type="module">
-import { Tracear, TracearThree, THREE } from './tracear/tracear-sdk.js?v=2';
+import { Tracear, TracearThree, THREE } from './tracear/tracear-sdk.js?v=3';
 
 const COS = 'https://ar-lens-lhj-1500996715.cos.ap-shanghai.myqcloud.com';
 const BASE = COS + '/ar';
@@ -208,7 +208,13 @@ if (/MicroMessenger/i.test(navigator.userAgent)) {
       tracker = await Tracear.create({
         container: wrap,
         targets: [BASE + '/' + pid + '/target.tracear'],
-        targetWidthsMeters: [1]
+        targetWidthsMeters: [1],
+        // 处理帧长边放大到 900：特征更准，位置抖动更小
+        maxProcessSize: 900,
+        // 独占模式：只追一个目标，最稳最省
+        maxTracked: 1,
+        // 丢失容忍帧数调大，避免手一快就丢
+        lostAfterMisses: 12
       });
     } catch (e) {
       console.error('[t-ar] create failed', e);
