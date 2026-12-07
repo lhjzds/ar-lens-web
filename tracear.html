@@ -63,9 +63,6 @@
   .cam-error-box p{margin:0;font-size:15px;line-height:1.7;color:#f2f2f2}
 </style>
 
-<script type="importmap">
-{ "imports": { "three": "./tracear/three.module.min.js" } }
-</script>
 </head>
 <body>
 
@@ -131,8 +128,7 @@
 </div>
 
 <script type="module">
-import { Tracear, TracearThree } from './tracear/tracear-sdk.js';
-import * as THREE from 'three';
+import { Tracear, TracearThree, THREE } from './tracear/tracear-sdk.js?v=2';
 
 const COS = 'https://ar-lens-lhj-1500996715.cos.ap-shanghai.myqcloud.com';
 const BASE = COS + '/ar';
