@@ -34,8 +34,7 @@
   #arWrap.on{display:block}
   #arWrap video{position:absolute!important;inset:0!important;width:100%!important;
     height:100%!important;object-fit:cover!important;z-index:0}
-  #arWrap canvas{position:absolute!important;inset:0!important;width:100%!important;
-    height:100%!important;z-index:1;pointer-events:none}
+  #arWrap canvas{position:absolute;z-index:1;pointer-events:none}
 
   .hud{position:fixed;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));
     display:none;justify-content:center;gap:12px;z-index:12}
@@ -128,7 +127,7 @@
 </div>
 
 <script type="module">
-import { Tracear, TracearThree, THREE } from './tracear/tracear-sdk.js?v=3';
+import { Tracear, TracearThree, THREE } from './tracear/tracear-sdk.js?v=4';
 
 const COS = 'https://ar-lens-lhj-1500996715.cos.ap-shanghai.myqcloud.com';
 const BASE = COS + '/ar';
@@ -233,6 +232,31 @@ if (/MicroMessenger/i.test(navigator.userAgent)) {
     renderer.setSize(window.innerWidth, window.innerHeight);
     wrap.appendChild(renderer.domElement);
 
+    // 关键：canvas 必须和摄像头画面完全重合（同样的 cover 裁剪）。
+    // 否则相机内参投影与背景画面比例不一致，AR 内容会整体偏大/偏小、错位。
+    let lastVW = 0, lastVH = 0;
+    function syncCanvasToCamera(){
+      // 每帧现查，不依赖 create 时拿到的引用（video 可能稍后才注入）
+      const v = wrap.querySelector('video') || cam;
+      const vw = (v && v.videoWidth) || 0;
+      const vh = (v && v.videoHeight) || 0;
+      if (!vw || !vh) return;
+      if (vw === lastVW && vh === lastVH) return;
+      lastVW = vw; lastVH = vh;
+      const cw = window.innerWidth, ch = window.innerHeight;
+      // 与 video 的 object-fit: cover 同一套算法
+      const scale = Math.max(cw / vw, ch / vh);
+      const dw = vw * scale, dh = vh * scale;
+      renderer.setSize(dw, dh, false);
+      const st = renderer.domElement.style;
+      st.position = 'absolute';
+      st.width = dw + 'px';
+      st.height = dh + 'px';
+      st.left = ((cw - dw) / 2) + 'px';
+      st.top = ((ch - dh) / 2) + 'px';
+      console.log('[t-ar] canvas sync', vw + 'x' + vh, '->', Math.round(dw) + 'x' + Math.round(dh));
+    }
+
     t3 = new TracearThree(tracker);
     const anchor = t3.anchor(0);
     scene.add(anchor);
@@ -253,8 +277,16 @@ if (/MicroMessenger/i.test(navigator.userAgent)) {
     mesh.position.set(b.x, b.y, b.z);
     anchor.add(mesh);
 
+    // 渲染级稳定化状态（必须在 targetFound 回调注册前声明）
+    const prevAnchorPos = new THREE.Vector3();
+    let hasPrevPos = false;
+    const POS_SMOOTH = 0.62;
+    const MAX_STEP = 0.45;
+
+
     tracker.on('targetFound', () => {
       console.log('[t-ar] targetFound');
+      hasPrevPos = false;
       $('hint').classList.remove('on');
       $('hud').classList.add('on');
       contentVideo.play().catch(()=>{});
@@ -281,15 +313,46 @@ if (/MicroMessenger/i.test(navigator.userAgent)) {
     contentVideo.play().catch(()=>{});
     setTimeout(() => $('hint').classList.add('on'), 600);
 
+    // 渲染级稳定化
+    // 1) 平移做轻量 EMA，消除测量率(25~30Hz)与显示率(60Hz)之间的跳动
+    // 2) 突变限幅，拦截偶发的位姿跳变（突然错位）
+    function stabilizeAnchor(anchor){
+      const m = anchor.matrix.elements;
+      let px = m[12], py = m[13], pz = m[14];
+      if (hasPrevPos) {
+        let dx = px - prevAnchorPos.x;
+        let dy = py - prevAnchorPos.y;
+        let dz = pz - prevAnchorPos.z;
+        const dist = Math.hypot(dx, dy, dz);
+        if (dist > MAX_STEP) {
+          const s = MAX_STEP / dist;
+          dx *= s; dy *= s; dz *= s;
+          console.warn('[t-ar] 位姿跳变被限幅', dist.toFixed(2));
+        }
+        px = prevAnchorPos.x + dx * POS_SMOOTH;
+        py = prevAnchorPos.y + dy * POS_SMOOTH;
+        pz = prevAnchorPos.z + dz * POS_SMOOTH;
+        m[12] = px; m[13] = py; m[14] = pz;
+        anchor.matrixWorldNeedsUpdate = true;
+      }
+      prevAnchorPos.set(px, py, pz);
+      hasPrevPos = true;
+    }
+
     function loop(){
       requestAnimationFrame(loop);
+      syncCanvasToCamera();
       t3.update();
+      if (anchor.visible) stabilizeAnchor(anchor);
+      else hasPrevPos = false;
       renderer.render(scene, t3.camera);
     }
     loop();
 
     window.addEventListener('resize', () => {
-      renderer.setSize(window.innerWidth, window.innerHeight);
+      // 尺寸变了就强制重新同步（清掉缓存的视频尺寸）
+      lastVW = 0; lastVH = 0;
+      syncCanvasToCamera();
     });
   }
 
