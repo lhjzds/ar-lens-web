@@ -135,8 +135,8 @@
   <div class="row"><button id="resetBtn">重置</button><button id="copyParamBtn">复制参数</button></div>
 </div>
 
-<script src="webar/aframe.min.js?v=mxco7yap"></script>
-<script src="webar/mindar-image-aframe.prod.js?v=mxco7yap"></script>
+<script src="webar/aframe.min.js?v=mxco9zp6"></script>
+<script src="webar/mindar-image-aframe.prod.js?v=mxco9zp6"></script>
 <script>
 (function(){
   'use strict';
@@ -263,30 +263,13 @@
       if (ms) setTimeout(function(){ hint.classList.remove('on'); }, ms);
     }
 
-    // 摄像头自检：主动申请一次，失败就明确告诉用户原因（黑屏时至少能看懂）
-    function checkCamera(){
+    // 只检测 API 可用性，不真正申请摄像头（避免和 MindAR 抢设备导致 iOS 上流起不来）
+    function checkCameraApi(){
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showCameraError('这个浏览器不支持摄像头调用，请换 Safari 或 Chrome 打开');
-        return;
+        showCameraError('这个浏览器不支持摄像头调用。请用 Safari 或 Chrome 打开本页');
+        return false;
       }
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
-        .then(function(stream){
-          console.log('[web] 摄像头自检通过');
-          stream.getTracks().forEach(function(t){ t.stop(); }); // 立即释放，交给 MindAR
-        })
-        .catch(function(err){
-          var name = (err && err.name) || '';
-          console.warn('[web] 摄像头自检失败', name, err && err.message);
-          if (name === 'NotAllowedError' || name === 'SecurityError') {
-            showCameraError('摄像头权限被拒绝。请在浏览器地址栏左侧或系统设置里允许摄像头，再刷新页面');
-          } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
-            showCameraError('没有找到可用的摄像头');
-          } else if (name === 'NotReadableError') {
-            showCameraError('摄像头被其他应用占用，请关闭其他正在用摄像头的应用后重试');
-          } else {
-            showCameraError('摄像头启动失败：' + (err && err.message || name));
-          }
-        });
+      return true;
     }
 
     function showCameraError(msg){
@@ -296,8 +279,8 @@
     }
 
     var readyTimer = setTimeout(function(){
-      console.warn('[web] arReady 超时');
-      showCameraError('摄像头画面没有启动。请确认已允许摄像头权限；若无反应，请刷新页面重试');
+      console.warn('[web] arReady 超时（15s）');
+      showCameraError('摄像头画面没有启动。请确认已点「允许」使用摄像头；若一直黑屏，请刷新页面重试，或换 Safari / Chrome 打开');
     }, 15000);
 
     scene.addEventListener('arReady', function(){
@@ -308,7 +291,7 @@
       var p = video.play(); if (p && p.catch) p.catch(function(){});
     });
 
-    checkCamera();
+    checkCameraApi();
 
     scene.addEventListener('targetFound', function(){
       console.log('[web] targetFound');
