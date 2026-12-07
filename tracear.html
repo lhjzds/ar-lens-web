@@ -127,7 +127,7 @@
 </div>
 
 <script type="module">
-import { Tracear, TracearThree, THREE } from './tracear/tracear-sdk.js?v=5';
+import { Tracear, TracearThree, THREE } from './tracear/tracear-sdk.js?v=6';
 
 const COS = 'https://ar-lens-lhj-1500996715.cos.ap-shanghai.myqcloud.com';
 const BASE = COS + '/ar';
@@ -139,10 +139,10 @@ function showCamError(msg){ $('camErrorMsg').textContent = msg; $('camError').cl
 
 const QS = new URLSearchParams(location.search);
 // 可调参数（手机端直接改 URL 就能试）：
-//   smooth=0.2~1  渲染平滑度，越大越跟手、越小越稳（默认 0.82）
-//   ps=480~960    处理帧长边，越大越准越慢（默认 720）
-const PARAM_SMOOTH = Math.min(1, Math.max(0.2, parseFloat(QS.get('smooth') || '0.82')));
-const PARAM_PS = Math.min(960, Math.max(480, parseInt(QS.get('ps') || '720', 10)));
+//   smooth=0.2~1  渲染平滑度，越大越跟手、越小越稳（默认 0.6）
+//   ps=320~1200   处理帧长边，越大识别越准但越慢、跟手越差（默认 480）
+const PARAM_SMOOTH = Math.min(1, Math.max(0.2, parseFloat(QS.get('smooth') || '0.6')));
+const PARAM_PS = Math.min(1200, Math.max(320, parseInt(QS.get('ps') || '480', 10)));
 
 let pid = '';
 const m = location.search.match(/[?&]p=([^&]+)/);
@@ -215,7 +215,7 @@ if (/MicroMessenger/i.test(navigator.userAgent)) {
         container: wrap,
         targets: [BASE + '/' + pid + '/target.tracear'],
         targetWidthsMeters: [1],
-        // 处理帧长边 720：精度够用且 CV 耗时低，管线延迟小（900 会明显拖慢跟手）
+        // 处理帧长边 480：CV 耗时最低、跟手最好；代价是远处/模糊照片的识别余量小
         maxProcessSize: PARAM_PS,
         // 独占模式：只追一个目标，最稳最省
         maxTracked: 1,
