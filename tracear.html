@@ -237,11 +237,18 @@ if (/MicroMessenger/i.test(navigator.userAgent)) {
     const anchor = t3.anchor(0);
     scene.add(anchor);
 
-    const tex = new THREE.VideoTexture(contentVideo);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.minFilter = THREE.LinearFilter;
-    tex.magFilter = THREE.LinearFilter;
-    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
+    const debugPlane = /[?&]debug=1/.test(location.search);
+    let mat;
+    if (debugPlane) {
+      // 调试：纯色半透明平面，用来精确看覆盖范围
+      mat = new THREE.MeshBasicMaterial({ color: 0xff0000, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+    } else {
+      const tex = new THREE.VideoTexture(contentVideo);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
+    }
     mesh = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h), mat);
     mesh.position.set(b.x, b.y, b.z);
     anchor.add(mesh);
