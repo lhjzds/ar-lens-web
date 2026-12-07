@@ -136,8 +136,8 @@
   <div class="row"><button id="resetBtn">重置</button><button id="copyParamBtn">复制参数</button></div>
 </div>
 
-<script src="webar/aframe.min.js?v=mxcp3e4b"></script>
-<script src="webar/mindar-image-aframe.prod.js?v=mxcp3e4b"></script>
+<script src="webar/aframe.min.js?v=mxcp5chs"></script>
+<script src="webar/mindar-image-aframe.prod.js?v=mxcp5chs"></script>
 <script>
 (function(){
   'use strict';
@@ -235,7 +235,9 @@
     show('loading');
 
     var mindUrl = BASE + '/' + pid + '/target.mind';
-    var videoUrl = BASE + '/' + pid + '/video.mp4';
+    // 优先用 AR 专用小视频（640x960），手机渲染更流畅；没有就用标准出片
+    var videoName = (meta && meta.arVideoSmall) || 'video.mp4';
+    var videoUrl = BASE + '/' + pid + '/' + videoName;
     console.log('[web] mind', mindUrl);
     console.log('[web] video', videoUrl);
 
