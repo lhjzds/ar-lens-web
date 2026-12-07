@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#111111" />
+<title>AR 镜头签</title>
+<style>
+  :root{ --bg:#111; --glass:rgba(28,28,30,.82); --line:rgba(255,255,255,.12); --text:#f2f2f2; --muted:#98989e; }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:15px;line-height:1.6;overflow:hidden}
+
+  .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;padding:32px;text-align:center;z-index:20;background:var(--bg)}
+  .screen.hidden{display:none}
+  .logo{width:64px;height:64px;border-radius:18px;background:linear-gradient(145deg,#3a3a3c,#1c1c1e);
+    display:flex;align-items:center;justify-content:center;margin-bottom:22px}
+  .logo svg{width:34px;height:34px;stroke:#f2f2f2;fill:none;stroke-width:1.6}
+  h1{font-size:22px;font-weight:500;margin:0 0 8px;letter-spacing:.5px}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 28px;max-width:320px}
+  .btn{display:inline-block;padding:14px 34px;border-radius:999px;border:1px solid var(--line);
+    background:var(--glass);color:var(--text);font-size:15px;cursor:pointer}
+  .tip{margin-top:24px;color:var(--muted);font-size:13px;max-width:300px}
+  .steps{text-align:left;margin-top:22px;padding:16px 20px;border-radius:14px;
+    background:rgba(28,28,30,.7);border:1px solid var(--line);font-size:14px;line-height:2}
+  .steps b{color:#fff;font-weight:500}
+  .spin{width:30px;height:30px;border:3px solid rgba(255,255,255,.15);border-top-color:#f2f2f2;
+    border-radius:50%;animation:r .9s linear infinite;margin-bottom:20px}
+  @keyframes r{to{transform:rotate(360deg)}}
+
+  #arWrap{position:fixed;inset:0;display:none;z-index:5;overflow:hidden;background:#000}
+  #arWrap.on{display:block}
+  #arWrap video{position:absolute!important;inset:0!important;width:100%!important;
+    height:100%!important;object-fit:cover!important;z-index:0}
+  #arWrap canvas{position:absolute!important;inset:0!important;width:100%!important;
+    height:100%!important;z-index:1;pointer-events:none}
+
+  .hud{position:fixed;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));
+    display:none;justify-content:center;gap:12px;z-index:12}
+  .hud.on{display:flex}
+  .hud .pill{padding:11px 22px;border-radius:999px;background:var(--glass);
+    border:1px solid var(--line);color:var(--text);font-size:14px}
+  .hint{position:fixed;left:50%;top:calc(24px + env(safe-area-inset-top));transform:translateX(-50%);
+    z-index:12;background:var(--glass);border:1px solid var(--line);padding:9px 18px;border-radius:999px;
+    font-size:13px;color:var(--text);white-space:nowrap;opacity:0;transition:opacity .4s}
+  .hint.on{opacity:1}
+  .calib{position:fixed;right:14px;top:calc(20px + env(safe-area-inset-top));z-index:13;
+    display:none;width:210px;padding:16px;border-radius:16px;background:var(--glass);
+    border:1px solid var(--line)}
+  .calib.on{display:block}
+  .calib .r{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px}
+  .calib input[type=range]{width:100%;margin:0 0 12px;accent-color:#d8d8dc}
+  .calib .row{display:flex;gap:8px;margin-top:6px}
+  .calib .row button{flex:1;padding:8px 0;border-radius:8px;border:1px solid var(--line);
+    background:rgba(255,255,255,.06);color:var(--text);font-size:12px}
+
+  .cam-error{position:fixed;inset:0;z-index:50;display:none;align-items:center;
+    justify-content:center;background:rgba(0,0,0,.88);padding:32px;text-align:center}
+  .cam-error.on{display:flex}
+  .cam-error-box{display:flex;flex-direction:column;align-items:center;gap:18px;max-width:320px}
+  .cam-error-box p{margin:0;font-size:15px;line-height:1.7;color:#f2f2f2}
+</style>
+
+<script type="importmap">
+{ "imports": { "three": "tracear/three.module.min.js" } }
+</script>
+</head>
+<body>
+
+<div class="screen" id="wxGuide">
+  <div class="logo"><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg></div>
+  <h1>在浏览器中打开</h1>
+  <p class="sub">AR 需要用摄像头，请在外部浏览器打开本页</p>
+  <div class="steps">
+    <div>1. 点击右上角 <b>···</b></div>
+    <div>2. 选择 <b>在浏览器打开</b></div>
+    <div>3. 允许使用摄像头</div>
+  </div>
+  <button class="btn" id="copyBtn" style="margin-top:24px">复制网址</button>
+  <div class="tip">iPhone 请点「··· → 在 Safari 中打开」</div>
+</div>
+
+<div class="screen hidden" id="loading">
+  <div class="spin"></div>
+  <h1>正在加载</h1>
+  <p class="sub">准备 AR 素材…</p>
+</div>
+
+<div class="screen hidden" id="errorScreen">
+  <div class="logo"><svg viewBox="0 0 24 24"><path d="M12 8v5M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg></div>
+  <h1>加载失败</h1>
+  <p class="sub" id="errMsg">请检查网络后重试</p>
+  <button class="btn" onclick="location.reload()">重试</button>
+</div>
+
+<div class="screen hidden" id="startScreen">
+  <div class="logo"><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg></div>
+  <h1>AR 镜头签</h1>
+  <p class="sub">把手机对准打印的照片，视频就会动起来</p>
+  <button class="btn" id="startBtn">开始 AR</button>
+  <div class="tip">首次会请求摄像头权限，请点「允许」</div>
+  <div class="tip" style="color:#fbbf24;margin-top:14px">若一直黑屏，请改用 Chrome 或 Safari 打开</div>
+</div>
+
+<div id="arWrap"></div>
+<div class="hint" id="hint">把镜头对准照片</div>
+<div class="hud" id="hud">
+  <div class="pill" id="replayBtn">重播</div>
+  <div class="pill" id="calibBtn">校准</div>
+  <div class="pill" id="exitBtn">退出</div>
+</div>
+<div class="calib" id="calibPanel">
+  <div class="r"><span>缩放</span><span id="kVal">1.00</span></div>
+  <input type="range" id="kRange" min="0.5" max="2.5" step="0.01" value="1">
+  <div class="r"><span>左右</span><span id="xVal">0.00</span></div>
+  <input type="range" id="xRange" min="-0.5" max="0.5" step="0.01" value="0">
+  <div class="r"><span>上下</span><span id="yVal">0.00</span></div>
+  <input type="range" id="yRange" min="-0.5" max="0.5" step="0.01" value="0">
+  <div class="row"><button id="resetBtn">重置</button><button id="copyParamBtn">复制参数</button></div>
+</div>
+<div class="cam-error" id="camError">
+  <div class="cam-error-box">
+    <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="#f2f2f2" stroke-width="1.6">
+      <path d="M12 8v5M12 17h.01"/><circle cx="12" cy="12" r="9"/>
+    </svg>
+    <p id="camErrorMsg">摄像头启动失败</p>
+    <button class="btn" onclick="location.reload()">重新加载</button>
+  </div>
+</div>
+
+<script type="module">
+import { Tracear, TracearThree } from './tracear/tracear-sdk.js';
+import * as THREE from 'three';
+
+const COS = 'https://ar-lens-lhj-1500996715.cos.ap-shanghai.myqcloud.com';
+const BASE = COS + '/ar';
+
+const $ = id => document.getElementById(id);
+function show(id){ ['wxGuide','loading','errorScreen','startScreen'].forEach(s => $(s).classList.toggle('hidden', s !== id)); }
+function fail(msg){ $('errMsg').textContent = msg || '请检查网络后重试'; show('errorScreen'); }
+function showCamError(msg){ $('camErrorMsg').textContent = msg; $('camError').classList.add('on'); }
+
+let pid = '';
+const m = location.search.match(/[?&]p=([^&]+)/);
+if (m) pid = decodeURIComponent(m[1]);
+console.log('[t-ar] pid', pid);
+
+if (/MicroMessenger/i.test(navigator.userAgent)) {
+  $('copyBtn').onclick = () => {
+    const t = location.href;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(() => alert('网址已复制，请在浏览器粘贴打开'));
+    } else prompt('复制这个网址：', t);
+  };
+  show('wxGuide');
+} else if (!pid) {
+  fail('网址里没有照片编号');
+} else {
+  let meta = null;
+  let tracker = null, t3 = null, renderer = null, scene = null, mesh = null;
+  let contentVideo = null;
+  let calib = { k: 1, ox: 0, oz: 0 };
+
+  function loadMeta(cb){
+    fetch(BASE + '/' + pid + '/meta.json')
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(d => { meta = d; console.log('[t-ar] meta', JSON.stringify(meta)); cb(); })
+      .catch(e => fail('元数据加载失败：' + e.message));
+  }
+
+  function basePlacement(){
+    const pr = meta && meta.photoRect;
+    const ca = Number(meta && meta.canvasAspect) || 2/3;
+    if (!pr) return { x:0, y:0, z:0.002, w:0.7, h:0.7/ca };
+    const mh = 1 / ca;
+    return {
+      x: pr.x + pr.w/2 - 0.5,
+      y: -(pr.y + pr.h/2 - 0.5) * mh,
+      z: 0.002,
+      w: pr.w,
+      h: pr.h * mh
+    };
+  }
+
+  function applyCalib(){
+    if (!mesh) return;
+    const b = basePlacement();
+    mesh.scale.set(calib.k, calib.k, 1);
+    mesh.position.set(b.x + calib.ox, b.y + calib.oz, b.z);
+  }
+
+  async function startAR(){
+    show('loading');
+    const wrap = $('arWrap');
+
+    const b = basePlacement();
+    console.log('[t-ar] placement base', JSON.stringify(b));
+
+    // 内容视频（AR 专用小视频）
+    const vName = (meta && meta.arVideoSmall) || 'video.mp4';
+    contentVideo = document.createElement('video');
+    contentVideo.src = BASE + '/' + pid + '/' + vName;
+    contentVideo.crossOrigin = 'anonymous';
+    contentVideo.loop = true;
+    contentVideo.muted = true;
+    contentVideo.playsInline = true;
+    contentVideo.setAttribute('playsinline', '');
+
+    try {
+      tracker = await Tracear.create({
+        container: wrap,
+        targets: [BASE + '/' + pid + '/target.tracear'],
+        targetWidthsMeters: [1]
+      });
+    } catch (e) {
+      console.error('[t-ar] create failed', e);
+      showCamError('AR 引擎初始化失败：' + (e && e.message || e));
+      return;
+    }
+
+    // 摄像头 video 由 Tracear 注入，样式由 CSS 控制
+    const cam = wrap.querySelector('video');
+    if (cam) { cam.muted = true; cam.playsInline = true; cam.setAttribute('playsinline',''); }
+
+    // three 渲染层
+    scene = new THREE.Scene();
+    renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    wrap.appendChild(renderer.domElement);
+
+    t3 = new TracearThree(tracker);
+    const anchor = t3.anchor(0);
+    scene.add(anchor);
+
+    const tex = new THREE.VideoTexture(contentVideo);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
+    mesh = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h), mat);
+    mesh.position.set(b.x, b.y, b.z);
+    anchor.add(mesh);
+
+    tracker.on('targetFound', () => {
+      console.log('[t-ar] targetFound');
+      $('hint').classList.remove('on');
+      $('hud').classList.add('on');
+      contentVideo.play().catch(()=>{});
+    });
+    tracker.on('targetLost', () => console.log('[t-ar] targetLost'));
+
+    try {
+      await tracker.start();
+    } catch (e) {
+      console.error('[t-ar] start failed', e);
+      const name = (e && e.name) || '';
+      if (name === 'NotAllowedError' || name === 'SecurityError') {
+        showCamError('摄像头权限被拒绝。请在浏览器或系统设置里允许摄像头后刷新');
+      } else if (name === 'NotReadableError') {
+        showCamError('摄像头被其他应用占用，请关闭后重试');
+      } else {
+        showCamError('摄像头启动失败：' + (e && e.message || name));
+      }
+      return;
+    }
+
+    $('arWrap').classList.add('on');
+    show('__none__');
+    contentVideo.play().catch(()=>{});
+    setTimeout(() => $('hint').classList.add('on'), 600);
+
+    function loop(){
+      requestAnimationFrame(loop);
+      t3.update();
+      renderer.render(scene, t3.camera);
+    }
+    loop();
+
+    window.addEventListener('resize', () => {
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  }
+
+  function bindRange(id, key, valId){
+    $(id).addEventListener('input', function(){
+      calib[key] = parseFloat(this.value);
+      $(valId).textContent = calib[key].toFixed(2);
+      applyCalib();
+    });
+  }
+  bindRange('kRange','k','kVal');
+  bindRange('xRange','ox','xVal');
+  bindRange('yRange','oz','yVal');
+
+  $('resetBtn').onclick = () => {
+    calib = { k:1, ox:0, oz:0 };
+    $('kRange').value = 1; $('xRange').value = 0; $('yRange').value = 0;
+    $('kVal').textContent='1.00'; $('xVal').textContent='0.00'; $('yVal').textContent='0.00';
+    applyCalib();
+  };
+  $('copyParamBtn').onclick = () => {
+    const s = 'k=' + calib.k.toFixed(2) + ' ox=' + calib.ox.toFixed(2) + ' oz=' + calib.oz.toFixed(2);
+    console.log('[t-ar][CALIB]', s);
+    if (navigator.clipboard) navigator.clipboard.writeText(s);
+    alert(s + '\n\n已复制，发我即可固化');
+  };
+  $('calibBtn').onclick = () => $('calibPanel').classList.toggle('on');
+  $('replayBtn').onclick = () => { if (contentVideo) { contentVideo.currentTime = 0; contentVideo.play().catch(()=>{}); } };
+  $('exitBtn').onclick = () => location.reload();
+  $('startBtn').onclick = () => startAR();
+
+  loadMeta(() => show('startScreen'));
+}
+</script>
+</body>
+</html>
