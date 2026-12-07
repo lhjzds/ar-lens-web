@@ -136,8 +136,8 @@
   <div class="row"><button id="resetBtn">重置</button><button id="copyParamBtn">复制参数</button></div>
 </div>
 
-<script src="webar/aframe.min.js?v=mxcox416"></script>
-<script src="webar/mindar-image-aframe.prod.js?v=mxcox416"></script>
+<script src="webar/aframe.min.js?v=mxcp3e4b"></script>
+<script src="webar/mindar-image-aframe.prod.js?v=mxcp3e4b"></script>
 <script>
 (function(){
   'use strict';
@@ -247,8 +247,8 @@
       '<a-scene id="arScene" embedded' +
       ' vr-mode-ui="enabled: false"' +
       ' device-orientation-permission-ui="enabled: false"' +
-      ' renderer="colorManagement: true; antialias: true"' +
-      ' mindar-image="imageTargetSrc: ' + mindUrl + '; maxTrack: 1; uiLoading: no; uiScanning: no; uiError: no; filterMinCF: 0.008; filterBeta: 0.05; missTolerance: 5; warmupTolerance: 5">' +
+      ' renderer="colorManagement: true; antialias: false; pixelRatio: 1.5"' +
+      ' mindar-image="imageTargetSrc: ' + mindUrl + '; maxTrack: 1; uiLoading: no; uiScanning: no; uiError: no; filterMinCF: 0.008; filterBeta: 0.05; missTolerance: 2; warmupTolerance: 3">' +
         '<a-assets>' +
           '<video id="arVideo" src="' + videoUrl + '" crossorigin="anonymous" preload="auto" muted playsinline webkit-playsinline loop></video>' +
         '</a-assets>' +
