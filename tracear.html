@@ -37,10 +37,28 @@
   #arWrap canvas{position:absolute;z-index:1;pointer-events:none}
 
   .hud{position:fixed;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));
-    display:none;justify-content:center;gap:12px;z-index:12}
+    display:none;justify-content:center;gap:12px;z-index:12;padding:0 14px}
   .hud.on{display:flex}
   .hud .pill{padding:11px 22px;border-radius:999px;background:var(--glass);
-    border:1px solid var(--line);color:var(--text);font-size:14px}
+    border:1px solid var(--line);color:var(--text);font-size:14px;
+    display:flex;align-items:center;gap:8px}
+  .hud .pill.icon{padding:10px 14px}
+  .hud .pill svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;
+    stroke-linecap:round;stroke-linejoin:round}
+  .hud .pill .slash{opacity:0}
+  .hud .pill.off .w1,.hud .pill.off .w2{opacity:0}
+  .hud .pill.off .slash{opacity:1;stroke:#ff8a80}
+  .hud .pill.off svg{color:#ffb3ab}
+  .audio-tip{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));
+    transform:translateX(-50%);z-index:12;padding:8px 16px;border-radius:999px;
+    background:var(--glass);border:1px solid var(--line);font-size:12.5px;color:var(--text);
+    white-space:nowrap;opacity:0;transition:opacity .35s;pointer-events:none}
+  .audio-tip.on{opacity:1}
+  .hud .pill.pulse{animation:pillPulse 1.7s ease-in-out infinite}
+  @keyframes pillPulse{
+    0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,.3)}
+    55%{box-shadow:0 0 0 9px rgba(255,255,255,0)}
+  }
   .hint{position:fixed;left:50%;top:calc(24px + env(safe-area-inset-top));transform:translateX(-50%);
     z-index:12;background:var(--glass);border:1px solid var(--line);padding:9px 18px;border-radius:999px;
     font-size:13px;color:var(--text);white-space:nowrap;opacity:0;transition:opacity .4s}
@@ -103,10 +121,19 @@
 <div id="arWrap"></div>
 <div class="hint" id="hint">把镜头对准照片</div>
 <div class="hud" id="hud">
+  <div class="pill icon" id="muteBtn" title="开启声音">
+    <svg viewBox="0 0 24 24">
+      <path d="M11.5 5.2 6.8 9H3.4v6h3.4l4.7 3.8z" fill="currentColor" stroke="none"/>
+      <path class="w1" d="M15.4 8.7a4.8 4.8 0 0 1 0 6.6"/>
+      <path class="w2" d="M18 6.2a8.6 8.6 0 0 1 0 11.6"/>
+      <path class="slash" d="M4 4l16 16"/>
+    </svg>
+  </div>
   <div class="pill" id="replayBtn">重播</div>
   <div class="pill" id="calibBtn">校准</div>
   <div class="pill" id="exitBtn">退出</div>
 </div>
+<div class="audio-tip" id="audioTip">轻点下方喇叭图标开声音</div>
 <div class="calib" id="calibPanel">
   <div class="r"><span>缩放</span><span id="kVal">1.00</span></div>
   <input type="range" id="kRange" min="0.5" max="2.5" step="0.01" value="1">
@@ -165,6 +192,109 @@ if (/MicroMessenger/i.test(navigator.userAgent)) {
   let contentVideo = null;
   let calib = { k: 1, ox: 0, oz: 0 };
 
+  // 声音状态：网页默认静音（浏览器禁止自动出声），由 HUD 按钮解锁
+  let audioOn = false;
+  let isFound = false;
+  let volNow = 0;
+  let volTo = 0;
+  let volTimer = 0;
+  let audioTipTimer = 0;
+
+  // iOS 的硬件静音键会把 <video> 的音轨掐掉，只有走 WebAudio 输出才不受影响。
+  // 所以用户点开声音时，把元素接进 AudioContext，音量统一由 GainNode 控制。
+  let audioCtx = null;
+  let audioGain = null;
+  let audioRouted = false;
+
+  const TIP_KEY = 'ar-lens.soundTipSeen';
+
+  function clamp01(v){ return Math.max(0, Math.min(1, v)); }
+
+  function volStep(){
+    if (!contentVideo) return;
+    volNow += (volTo - volNow) * 0.2;
+    if (Math.abs(volTo - volNow) < 0.02) volNow = volTo;
+    if (audioGain) audioGain.gain.value = volNow;
+    else contentVideo.volume = volNow;
+    if (volNow === volTo && volTimer) {
+      clearInterval(volTimer);
+      volTimer = 0;
+    }
+  }
+
+  /** 音量淡入淡出：照片移出画面时不能留着一个还在放的声音 */
+  function fadeVolume(to){
+    volTo = clamp01(to);
+    if (!contentVideo) return;
+    if (audioRouted && audioCtx) {
+      // 有音频图就直接给 AudioParam，自带平滑，不会有台阶感
+      volNow = volTo;
+      audioGain.gain.setTargetAtTime(volTo, audioCtx.currentTime, 0.08);
+      return;
+    }
+    // 没有音频图（老浏览器/建图失败）退回 <video> 音量，同样做渐变
+    if (!volTimer) volTimer = setInterval(volStep, 50);
+  }
+
+  /** 把内容视频接进 WebAudio；必须在用户手势里调用 */
+  function ensureAudioOutput(){
+    if (audioRouted) return true;
+    if (!contentVideo) return false;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) throw new Error('没有 AudioContext');
+      audioCtx = new AC();
+      const src = audioCtx.createMediaElementSource(contentVideo);
+      audioGain = audioCtx.createGain();
+      audioGain.gain.value = 0;
+      src.connect(audioGain);
+      audioGain.connect(audioCtx.destination);
+      contentVideo.volume = 1; // 之后音量只认 gain
+      audioRouted = true;
+      return true;
+    } catch (e) {
+      console.warn('[t-ar] WebAudio 路由失败，退回 video.volume:', (e && e.message) || e);
+      audioCtx = null;
+      audioGain = null;
+      audioRouted = false;
+      return false;
+    }
+  }
+
+  function paintMute(){
+    const b = $('muteBtn');
+    if (!b) return;
+    b.classList.toggle('off', !audioOn);
+    b.title = audioOn ? '关闭声音' : '开启声音';
+    b.setAttribute('aria-pressed', audioOn ? 'true' : 'false');
+  }
+
+  function hideAudioTip(){
+    const t = $('audioTip');
+    const b = $('muteBtn');
+    if (t) t.classList.remove('on');
+    if (b) b.classList.remove('pulse');
+    clearTimeout(audioTipTimer);
+    audioTipTimer = 0;
+  }
+
+  /** 第一次识别到照片时提示一次，点过就不再骚扰（同一会话内记着） */
+  function showAudioTip(){
+    if (audioOn) return;
+    try { if (sessionStorage.getItem(TIP_KEY) === '1') return; } catch (e) { /* 隐私模式 */ }
+    const t = $('audioTip');
+    const b = $('muteBtn');
+    if (!t) return;
+    t.classList.add('on');
+    if (b) b.classList.add('pulse');
+    clearTimeout(audioTipTimer);
+    audioTipTimer = setTimeout(hideAudioTip, 6500);
+  }
+
+  function markTipSeen(){
+    try { sessionStorage.setItem(TIP_KEY, '1'); } catch (e) { /* 忽略 */ }
+  }
+
   function loadMeta(cb){
     fetch(BASE + '/' + pid + '/meta.json')
       .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
@@ -209,6 +339,63 @@ if (/MicroMessenger/i.test(navigator.userAgent)) {
     contentVideo.muted = true;
     contentVideo.playsInline = true;
     contentVideo.setAttribute('playsinline', '');
+
+    // 诊断钩子（和桌面端 __pipeline 一个路子），方便判断声音状态
+    window.__ar = {
+      get video(){ return contentVideo; },
+      get found(){ return isFound; },
+      get audioOn(){ return audioOn; },
+      get routed(){ return audioRouted; },
+      get ctxState(){ return audioCtx ? audioCtx.state : 'none'; },
+      get gain(){ return audioGain ? Math.round(audioGain.gain.value * 100) / 100 : -1; }
+    };
+
+    // 有没有音轨由 meta.hasAudio 决定（录制时麦克风可用才有）
+    const hasAudio = !!(meta && meta.hasAudio);
+    const muteBtn = $('muteBtn');
+    if (muteBtn) {
+      if (!hasAudio) {
+        muteBtn.style.display = 'none';
+      } else {
+        muteBtn.onclick = async () => {
+          if (!contentVideo) return;
+          audioOn = !audioOn;
+
+          if (audioOn) {
+            // 解除静音、建音频图、恢复上下文，全部要在这一个手势里做完，
+            // 否则 Safari/Chrome 的自动播放策略会直接把声音拦掉。
+            contentVideo.muted = false;
+            contentVideo.volume = 1;
+            ensureAudioOutput();
+            if (audioCtx && audioCtx.state === 'suspended') {
+              try { await audioCtx.resume(); } catch (e) { /* 忽略，下次点再试 */ }
+            }
+            volNow = 0;
+            if (audioGain) audioGain.gain.value = 0;
+            fadeVolume(isFound ? 1 : 0);
+            const p = contentVideo.play();
+            if (p && p.catch) p.catch(() => { /* 丢帧时保持可点，下次再试 */ });
+            markTipSeen();
+            hideAudioTip();
+          } else {
+            fadeVolume(0);
+            // 等淡出走完再真的静音，避免“咔”一声
+            setTimeout(() => {
+              if (!audioOn && contentVideo) contentVideo.muted = true;
+            }, 260);
+          }
+          paintMute();
+        };
+      }
+      paintMute();
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden || !audioOn) return;
+      audioOn = false;
+      paintMute();
+      if (contentVideo) contentVideo.muted = true;
+    });
 
     try {
       tracker = await Tracear.create({
@@ -294,11 +481,19 @@ if (/MicroMessenger/i.test(navigator.userAgent)) {
     tracker.on('targetFound', () => {
       console.log('[t-ar] targetFound');
       hasPrevPos = false;
+      isFound = true;
       $('hint').classList.remove('on');
       $('hud').classList.add('on');
       contentVideo.play().catch(()=>{});
+      fadeVolume(audioOn ? 1 : 0);
+      if (hasAudio && !audioOn) showAudioTip();
     });
-    tracker.on('targetLost', () => console.log('[t-ar] targetLost'));
+    tracker.on('targetLost', () => {
+      console.log('[t-ar] targetLost');
+      isFound = false;
+      // 照片移出画面：声音要淡掉，但视频继续播（回来时无缝接上）
+      fadeVolume(0);
+    });
 
     try {
       await tracker.start();
